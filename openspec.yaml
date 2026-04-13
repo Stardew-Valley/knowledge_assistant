@@ -1,0 +1,2203 @@
+openapi: 3.0.3
+info:
+  title: 企业知识中心 API
+  description: |
+    数据密集型 B 端企业的知识治理与复利平台 OpenAPI 规范。
+    核心能力：知识采集、LLM 编译、分层知识架构、多领域图谱、智能查询路由、健康检查、知识复利归档。
+  version: 1.4.0
+  contact:
+    name: 企业知识中心产品团队
+
+servers:
+  - url: https://api.knowledge-center.example.com/v1
+    description: 生产环境
+  - url: https://staging-api.knowledge-center.example.com/v1
+    description: 预发布环境
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: 认证
+    description: 用户认证与权限
+  - name: 知识采集
+    description: 文档导入、上传、数据源配置
+  - name: 知识编译
+    description: LLM 编译队列与结果管理
+  - name: 知识网络
+    description: 领域知识图谱与关联管理
+  - name: 智能查询
+    description: 自然语言问答与查询路由
+  - name: 健康检查
+    description: 知识库质量监控与修复任务
+  - name: 知识复利
+    description: 查询归档与图谱更新
+  - name: 权限管理
+    description: 用户角色、部门、权限视图
+  - name: 系统管理
+    description: 配置、审计日志、通知
+
+paths:
+  /auth/login:
+    post:
+      tags: [认证]
+      summary: 用户登录
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [认证]
+      summary: 用户登出
+      responses:
+        '204':
+          description: 登出成功
+
+  /users/me:
+    get:
+      tags: [权限管理]
+      summary: 获取当前用户信息及权限视图
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPermissionView'
+
+  /documents:
+    get:
+      tags: [知识采集]
+      summary: 获取原始文档列表
+      parameters:
+        - name: source_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/SourceType'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/DocStatus'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDocuments'
+    post:
+      tags: [知识采集]
+      summary: 上传本地文件
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 支持 .doc, .docx, .pdf, .md, .txt, .ppt, .pptx，最大 50MB
+                permission:
+                  type: string
+                  description: JSON 序列化后的权限配置
+              required: [file]
+      responses:
+        '201':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+
+  /documents/{docId}:
+    parameters:
+      - name: docId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识采集]
+      summary: 获取原始文档详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+    delete:
+      tags: [知识采集]
+      summary: 删除原始文档
+      responses:
+        '204':
+          description: 删除成功
+
+  /documents/{docId}/assets:
+    parameters:
+      - name: docId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识采集]
+      summary: 获取文档关联的图片和附件
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Asset'
+
+  /documents/import/feishu:
+    post:
+      tags: [知识采集]
+      summary: 导入飞书文档/妙记
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeishuImportRequest'
+      responses:
+        '202':
+          description: 已接受导入任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportTask'
+
+  /documents/import/wechat:
+    post:
+      tags: [知识采集]
+      summary: 导入企业微信文档/微盘
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WechatImportRequest'
+      responses:
+        '202':
+          description: 已接受导入任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportTask'
+
+  /documents/import/batch:
+    post:
+      tags: [知识采集]
+      summary: 批量导入文档
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchImportRequest'
+      responses:
+        '202':
+          description: 已接受批量导入任务
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportTask'
+
+  /compile/jobs:
+    get:
+      tags: [知识编译]
+      summary: 获取编译队列
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/CompileStatus'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompileJob'
+                  total:
+                    type: integer
+    post:
+      tags: [知识编译]
+      summary: 手动触发文档编译
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doc_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: 需要编译的文档 ID 列表
+                priority:
+                  type: string
+                  enum: [normal, urgent]
+                  default: normal
+              required: [doc_ids]
+      responses:
+        '202':
+          description: 已加入编译队列
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+
+  /compile/jobs/{jobId}:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识编译]
+      summary: 获取编译任务详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompileJob'
+    patch:
+      tags: [知识编译]
+      summary: 调整编译任务优先级
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [normal, urgent]
+              required: [priority]
+      responses:
+        '200':
+          description: 成功
+
+  /compile/jobs/{jobId}/retry:
+    post:
+      tags: [知识编译]
+      summary: 重试失败的编译任务
+      responses:
+        '202':
+          description: 已重新提交
+
+  /wikis:
+    get:
+      tags: [知识编译]
+      summary: 获取 Wiki 列表
+      parameters:
+        - name: domain
+          in: query
+          schema:
+            type: string
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWikis'
+    post:
+      tags: [知识编译]
+      summary: 手动创建 Wiki
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiCreateRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wiki'
+
+  /wikis/{wikiId}:
+    parameters:
+      - name: wikiId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识编译]
+      summary: 获取 Wiki 详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wiki'
+    put:
+      tags: [知识编译]
+      summary: 更新 Wiki
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wiki'
+    delete:
+      tags: [知识编译]
+      summary: 删除 Wiki
+      responses:
+        '204':
+          description: 删除成功
+
+  /wikis/{wikiId}/permission:
+    parameters:
+      - name: wikiId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [权限管理]
+      summary: 获取 Wiki 权限配置
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiPermission'
+    put:
+      tags: [权限管理]
+      summary: 更新 Wiki 权限配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiPermissionUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiPermission'
+
+  /domains:
+    get:
+      tags: [知识网络]
+      summary: 获取领域列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Domain'
+    post:
+      tags: [知识网络]
+      summary: 创建领域
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainCreateRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+
+  /domains/{domainId}:
+    parameters:
+      - name: domainId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识网络]
+      summary: 获取领域详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+    put:
+      tags: [知识网络]
+      summary: 更新领域
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainUpdateRequest'
+      responses:
+        '200':
+          description: 更新成功
+    delete:
+      tags: [知识网络]
+      summary: 删除领域
+      responses:
+        '204':
+          description: 删除成功
+
+  /domains/{domainId}/graph:
+    parameters:
+      - name: domainId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_limit
+        in: query
+        schema:
+          type: integer
+          default: 200
+          maximum: 500
+    get:
+      tags: [知识网络]
+      summary: 获取领域知识图谱数据
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeGraph'
+
+  /relations:
+    get:
+      tags: [知识网络]
+      summary: 获取知识关联列表
+      parameters:
+        - name: source_wiki_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: target_wiki_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: relation_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/RelationType'
+        - name: is_cross_domain
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Relation'
+    post:
+      tags: [知识网络]
+      summary: 手动创建知识关联
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationCreateRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Relation'
+
+  /relations/{relationId}:
+    parameters:
+      - name: relationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [知识网络]
+      summary: 删除知识关联
+      responses:
+        '204':
+          description: 删除成功
+
+  /cross-domain-subgraphs:
+    get:
+      tags: [知识网络]
+      summary: 获取交叉领域子图列表
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CrossDomainSubgraph'
+    post:
+      tags: [知识网络]
+      summary: 创建交叉领域子图
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                domain_ids:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items:
+                    type: string
+                    format: uuid
+                name:
+                  type: string
+                  maxLength: 50
+              required: [domain_ids, name]
+      responses:
+        '201':
+          description: 创建成功
+
+  /queries:
+    post:
+      tags: [智能查询]
+      summary: 提交自然语言查询
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+      responses:
+        '202':
+          description: 查询已提交，异步处理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Query'
+        '429':
+          description: 查询频率超限
+
+  /queries/{queryId}:
+    parameters:
+      - name: queryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [智能查询]
+      summary: 获取查询状态及结果
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResult'
+
+  /queries/{queryId}/feedback:
+    parameters:
+      - name: queryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [智能查询]
+      summary: 提交查询反馈
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feedback_type:
+                  type: string
+                  enum: [helpful, inaccurate]
+                score:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                comment:
+                  type: string
+                  maxLength: 500
+              required: [feedback_type]
+      responses:
+        '204':
+          description: 反馈成功
+
+  /answers/{answerId}:
+    parameters:
+      - name: answerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [智能查询]
+      summary: 获取答案详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+
+  /health-checks:
+    get:
+      tags: [健康检查]
+      summary: 获取健康检查问题列表
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/HealthCheckStatus'
+        - name: issue_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/HealthIssueType'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HealthCheckIssue'
+                  total:
+                    type: integer
+                  summary:
+                    type: object
+                    properties:
+                      total_count:
+                        type: integer
+                      pending_count:
+                        type: integer
+                      resolved_count:
+                        type: integer
+                      ignored_count:
+                        type: integer
+    post:
+      tags: [健康检查]
+      summary: 手动触发健康检查
+      responses:
+        '202':
+          description: 已触发健康检查任务
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task_id:
+                    type: string
+                    format: uuid
+
+  /health-checks/{issueId}:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [健康检查]
+      summary: 获取问题详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckIssue'
+    patch:
+      tags: [健康检查]
+      summary: 更新问题状态（指派/忽略/验证等）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthCheckIssueUpdate'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckIssue'
+
+  /archives:
+    get:
+      tags: [知识复利]
+      summary: 获取归档记录列表
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Archive'
+    post:
+      tags: [知识复利]
+      summary: 创建归档（将查询结果归档为 Wiki）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveCreateRequest'
+      responses:
+        '201':
+          description: 归档成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Archive'
+
+  /archives/{archiveId}:
+    parameters:
+      - name: archiveId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [知识复利]
+      summary: 获取归档详情
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Archive'
+
+  /permissions/users/{userId}/cache:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [权限管理]
+      summary: 获取用户权限缓存
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPermissionCache'
+    post:
+      tags: [权限管理]
+      summary: 刷新用户权限缓存
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPermissionCache'
+
+  /audit-logs:
+    get:
+      tags: [系统管理]
+      summary: 获取审计日志
+      parameters:
+        - name: event_type
+          in: query
+          schema:
+            type: string
+            enum: [permission_change, access, query, export]
+        - name: start_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLog'
+                  total:
+                    type: integer
+
+  /notifications:
+    get:
+      tags: [系统管理]
+      summary: 获取通知列表
+      parameters:
+        - name: is_read
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  unread_count:
+                    type: integer
+    patch:
+      tags: [系统管理]
+      summary: 批量标记通知为已读
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notification_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+              required: [notification_ids]
+      responses:
+        '204':
+          description: 成功
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # 枚举类型
+    SourceType:
+      type: string
+      enum: [feishu, wechat, local, other]
+
+    DocStatus:
+      type: string
+      enum: [active, archived, deleted]
+
+    IndexStatus:
+      type: string
+      enum: [indexed, indexing, failed]
+
+    CompileStatus:
+      type: string
+      enum: [queued, compiling, done, failed, manual]
+
+    RelationType:
+      type: string
+      enum: [concept, reference, topic, temporal, author]
+
+    HealthCheckStatus:
+      type: string
+      enum: [checking, pending, processing, verifying, resolved, ignored, failed]
+
+    HealthIssueType:
+      type: string
+      enum: [conflict, outdated, broken_link, missing, isolated]
+
+    VisibilityLevel:
+      type: string
+      enum: [public, department, project, private]
+
+    ArchiveType:
+      type: string
+      enum: [FAQ, insight, gap]
+
+    AssetType:
+      type: string
+      enum: [image, chart, diagram, attachment]
+
+    UserRole:
+      type: string
+      enum: [super_admin, knowledge_manager, contributor, user, visitor]
+
+    # 基础模型
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required: [username, password]
+
+    LoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          default: Bearer
+        expires_in:
+          type: integer
+        user:
+          $ref: '#/components/schemas/User'
+      required: [access_token, user]
+
+    User:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        nickname:
+          type: string
+        dept_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/UserRole'
+        avatar_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required: [user_id, username, role]
+
+    Asset:
+      type: object
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        doc_id:
+          type: string
+          format: uuid
+        asset_type:
+          $ref: '#/components/schemas/AssetType'
+        mime_type:
+          type: string
+        file_name:
+          type: string
+        file_size:
+          type: integer
+        storage_path:
+          type: string
+        source_url:
+          type: string
+        page_number:
+          type: integer
+        description:
+          type: string
+        extracted_text:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required: [asset_id, doc_id, asset_type, mime_type, file_name, file_size, storage_path, created_at]
+
+    Document:
+      type: object
+      properties:
+        doc_id:
+          type: string
+          format: uuid
+        source_type:
+          $ref: '#/components/schemas/SourceType'
+        source_url:
+          type: string
+        source_id:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        content:
+          type: string
+        content_size:
+          type: integer
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        asset_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        sync_at:
+          type: string
+          format: date-time
+        permission:
+          type: object
+        md5:
+          type: string
+        status:
+          $ref: '#/components/schemas/DocStatus'
+        index_status:
+          $ref: '#/components/schemas/IndexStatus'
+      required: [doc_id, source_type, title, content_size, asset_count, created_at, updated_at, sync_at, md5, status, index_status]
+
+    PaginatedDocuments:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    FeishuImportRequest:
+      type: object
+      properties:
+        source_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        folder_token:
+          type: string
+        sync_permission:
+          type: boolean
+          default: true
+      required: [source_urls]
+
+    WechatImportRequest:
+      type: object
+      properties:
+        file_ids:
+          type: array
+          items:
+            type: string
+        folder_id:
+          type: string
+        sync_permission:
+          type: boolean
+          default: true
+      required: [file_ids]
+
+    BatchImportRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              source_type:
+                $ref: '#/components/schemas/SourceType'
+              source_url:
+                type: string
+              title:
+                type: string
+            required: [source_type, title]
+      required: [items]
+
+    ImportTask:
+      type: object
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+        total_count:
+          type: integer
+        success_count:
+          type: integer
+        fail_count:
+          type: integer
+        failed_items:
+          type: array
+          items:
+            type: object
+            properties:
+              source_url:
+                type: string
+              reason:
+                type: string
+        created_at:
+          type: string
+          format: date-time
+      required: [task_id, status, total_count, success_count, fail_count, created_at]
+
+    CompileJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        doc_id:
+          type: string
+          format: uuid
+        doc_title:
+          type: string
+        status:
+          $ref: '#/components/schemas/CompileStatus'
+        priority:
+          type: string
+          enum: [normal, urgent]
+        queue_position:
+          type: integer
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        current_stage:
+          type: string
+          description: 当前编译阶段描述
+        error_message:
+          type: string
+        wiki_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required: [job_id, doc_id, status, priority, progress, created_at, updated_at]
+
+    ContentBlock:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [paragraph, list, table, heading, image]
+        content:
+          type: string
+        items:
+          type: array
+          items:
+            type: string
+        headers:
+          type: array
+          items:
+            type: string
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+
+    Wiki:
+      type: object
+      properties:
+        wiki_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          minLength: 200
+          maxLength: 500
+        concepts:
+          type: array
+          minItems: 3
+          maxItems: 10
+          items:
+            type: string
+        tags:
+          type: array
+          minItems: 0
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 20
+        domain_tags:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: string
+        source_docs:
+          type: array
+          items:
+            type: string
+            format: uuid
+        related_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        content_blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentBlock'
+        version:
+          type: integer
+          minimum: 1
+        compile_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        compile_status:
+          $ref: '#/components/schemas/CompileStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: uuid
+      required: [wiki_id, title, summary, concepts, domain_tags, source_docs, content_blocks, version, compile_confidence, created_at, updated_at, created_by]
+
+    WikiCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 500
+        concepts:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        domain_tags:
+          type: array
+          items:
+            type: string
+        source_docs:
+          type: array
+          items:
+            type: string
+            format: uuid
+        content_blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentBlock'
+      required: [title, summary, concepts, domain_tags, source_docs, content_blocks]
+
+    WikiUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        summary:
+          type: string
+          maxLength: 500
+        concepts:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        domain_tags:
+          type: array
+          items:
+            type: string
+        content_blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentBlock'
+
+    PaginatedWikis:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Wiki'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    WikiPermission:
+      type: object
+      properties:
+        permission_id:
+          type: string
+          format: uuid
+        wiki_id:
+          type: string
+          format: uuid
+        visibility:
+          $ref: '#/components/schemas/VisibilityLevel'
+        owner_id:
+          type: string
+          format: uuid
+        owner_dept_id:
+          type: string
+          format: uuid
+        allowed_depts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        allowed_users:
+          type: array
+          items:
+            type: string
+            format: uuid
+        allowed_roles:
+          type: array
+          items:
+            type: string
+        allowed_projects:
+          type: array
+          items:
+            type: string
+            format: uuid
+        inherit_from_source:
+          type: boolean
+        source_doc_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required: [permission_id, wiki_id, visibility, owner_id, inherit_from_source, created_at, updated_at]
+
+    WikiPermissionUpdateRequest:
+      type: object
+      properties:
+        visibility:
+          $ref: '#/components/schemas/VisibilityLevel'
+        allowed_depts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        allowed_users:
+          type: array
+          items:
+            type: string
+            format: uuid
+        allowed_roles:
+          type: array
+          items:
+            type: string
+        allowed_projects:
+          type: array
+          items:
+            type: string
+            format: uuid
+        inherit_from_source:
+          type: boolean
+
+    Domain:
+      type: object
+      properties:
+        domain_id:
+          type: string
+          format: uuid
+        domain_name:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 500
+        owner_id:
+          type: string
+          format: uuid
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        wiki_count:
+          type: integer
+        relation_count:
+          type: integer
+        health_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        last_updated:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required: [domain_id, domain_name, owner_id, color, wiki_count, relation_count, created_at]
+
+    DomainCreateRequest:
+      type: object
+      properties:
+        domain_name:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 500
+        owner_id:
+          type: string
+          format: uuid
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+      required: [domain_name, owner_id, color]
+
+    DomainUpdateRequest:
+      type: object
+      properties:
+        domain_name:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 500
+        owner_id:
+          type: string
+          format: uuid
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+
+    KnowledgeGraph:
+      type: object
+      properties:
+        domain_id:
+          type: string
+          format: uuid
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphEdge'
+        stats:
+          type: object
+          properties:
+            node_count:
+              type: integer
+            edge_count:
+              type: integer
+            isolated_count:
+              type: integer
+      required: [domain_id, nodes, edges]
+
+    GraphNode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        domain_id:
+          type: string
+          format: uuid
+        heat_score:
+          type: number
+        last_updated:
+          type: string
+          format: date-time
+        x:
+          type: number
+        y:
+          type: number
+      required: [id, label, domain_id]
+
+    GraphEdge:
+      type: object
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          format: uuid
+        target:
+          type: string
+          format: uuid
+        relation_type:
+          $ref: '#/components/schemas/RelationType'
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+        is_cross_domain:
+          type: boolean
+      required: [id, source, target, relation_type, weight, is_cross_domain]
+
+    Relation:
+      type: object
+      properties:
+        relation_id:
+          type: string
+          format: uuid
+        source_wiki_id:
+          type: string
+          format: uuid
+        target_wiki_id:
+          type: string
+          format: uuid
+        relation_type:
+          $ref: '#/components/schemas/RelationType'
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+        domains:
+          type: array
+          items:
+            type: string
+            format: uuid
+        is_cross_domain:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required: [relation_id, source_wiki_id, target_wiki_id, relation_type, weight, domains, is_cross_domain, created_at, updated_at]
+
+    RelationCreateRequest:
+      type: object
+      properties:
+        source_wiki_id:
+          type: string
+          format: uuid
+        target_wiki_id:
+          type: string
+          format: uuid
+        relation_type:
+          $ref: '#/components/schemas/RelationType'
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+      required: [source_wiki_id, target_wiki_id, relation_type]
+
+    CrossDomainSubgraph:
+      type: object
+      properties:
+        subgraph_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        domain_ids:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            format: uuid
+        wiki_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        cross_relation_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required: [subgraph_id, name, domain_ids, wiki_ids, cross_relation_count, created_at]
+
+    QueryRequest:
+      type: object
+      properties:
+        query:
+          type: string
+          maxLength: 1000
+        session_id:
+          type: string
+          description: 多轮对话会话 ID
+        format:
+          type: string
+          enum: [text, structured, table, quote, ppt]
+          default: text
+      required: [query]
+
+    Query:
+      type: object
+      properties:
+        query_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        raw_query:
+          type: string
+        intent_type:
+          type: string
+        intent_confidence:
+          type: number
+        target_domains:
+          type: array
+          items:
+            type: string
+        routing_path:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [intent_recognizing, routing, retrieving, generating, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+      required: [query_id, user_id, raw_query, intent_type, intent_confidence, target_domains, routing_path, status, created_at]
+
+    QueryResult:
+      allOf:
+        - $ref: '#/components/schemas/Query'
+        - type: object
+          properties:
+            answer:
+              $ref: '#/components/schemas/Answer'
+            suggestions:
+              type: array
+              items:
+                type: string
+
+    Answer:
+      type: object
+      properties:
+        answer_id:
+          type: string
+          format: uuid
+        query_id:
+          type: string
+          format: uuid
+        answer_text:
+          type: string
+          maxLength: 10000
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        trace_chain:
+          $ref: '#/components/schemas/TraceChain'
+        source_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        generation_method:
+          type: string
+        feedback_score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        created_at:
+          type: string
+          format: date-time
+      required: [answer_id, query_id, answer_text, confidence, source_wikis, generation_method, created_at]
+
+    TraceChain:
+      type: object
+      properties:
+        query_intent:
+          type: string
+        routing_path:
+          type: array
+          items:
+            type: string
+        retrieved_wikis:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetrievedWiki'
+        generation_method:
+          type: string
+      required: [query_intent, routing_path, retrieved_wikis, generation_method]
+
+    RetrievedWiki:
+      type: object
+      properties:
+        wiki_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        relevance_score:
+          type: number
+        source_docs:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required: [wiki_id, title, relevance_score]
+
+    HealthCheckIssue:
+      type: object
+      properties:
+        issue_id:
+          type: string
+          format: uuid
+        issue_type:
+          $ref: '#/components/schemas/HealthIssueType'
+        title:
+          type: string
+        description:
+          type: string
+        affected_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        affected_docs:
+          type: array
+          items:
+            type: string
+            format: uuid
+        suggested_action:
+          type: string
+        assignee_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/HealthCheckStatus'
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+      required: [issue_id, issue_type, title, description, status, created_at]
+
+    HealthCheckIssueUpdate:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HealthCheckStatus'
+        assignee_id:
+          type: string
+          format: uuid
+        ignore_reason:
+          type: string
+        verification_result:
+          type: string
+          enum: [passed, failed]
+      required: [status]
+
+    Archive:
+      type: object
+      properties:
+        archive_id:
+          type: string
+          format: uuid
+        query_id:
+          type: string
+          format: uuid
+        wiki_id:
+          type: string
+          format: uuid
+        archive_type:
+          $ref: '#/components/schemas/ArchiveType'
+        target_domains:
+          type: array
+          items:
+            type: string
+        source_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        auto_relations:
+          type: array
+          items:
+            type: string
+            format: uuid
+        cross_domain:
+          type: boolean
+        cross_subgraph_id:
+          type: string
+          format: uuid
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required: [archive_id, query_id, wiki_id, archive_type, target_domains, source_wikis, auto_relations, cross_domain, created_by, created_at]
+
+    ArchiveCreateRequest:
+      type: object
+      properties:
+        query_id:
+          type: string
+          format: uuid
+        archive_type:
+          $ref: '#/components/schemas/ArchiveType'
+        target_domains:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        title:
+          type: string
+        summary:
+          type: string
+        content:
+          type: string
+        source_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required: [query_id, archive_type, target_domains, title, summary, content, source_wikis]
+
+    UserPermissionView:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        dept_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/UserRole'
+        accessible_domains:
+          type: array
+          items:
+            type: string
+        accessible_depts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        accessible_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        permissions:
+          $ref: '#/components/schemas/PermissionMatrix'
+      required: [user_id, dept_id, role, accessible_domains, accessible_depts, permissions]
+
+    PermissionMatrix:
+      type: object
+      properties:
+        can_query:
+          type: boolean
+        can_contribute:
+          type: boolean
+        can_manage:
+          type: boolean
+        can_admin:
+          type: boolean
+      required: [can_query, can_contribute, can_manage, can_admin]
+
+    UserPermissionCache:
+      type: object
+      properties:
+        cache_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        accessible_wikis:
+          type: array
+          items:
+            type: string
+            format: uuid
+        accessible_domains:
+          type: array
+          items:
+            type: string
+        accessible_depts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        cache_version:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required: [cache_id, user_id, accessible_wikis, accessible_domains, accessible_depts, cache_version, expires_at, created_at]
+
+    AuditLog:
+      type: object
+      properties:
+        log_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum: [permission_change, access, query, export]
+        user_id:
+          type: string
+          format: uuid
+        target_type:
+          type: string
+        target_id:
+          type: string
+        detail:
+          type: object
+        ip_address:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required: [log_id, event_type, user_id, target_type, target_id, created_at]
+
+    Notification:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [compile_complete, health_check_issue, assign_task, system]
+        title:
+          type: string
+        content:
+          type: string
+        is_read:
+          type: boolean
+        related_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required: [notification_id, user_id, type, title, content, is_read, created_at]
+
+  responses:
+    Unauthorized:
+      description: 未授权
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: string
+                example: UNAUTHORIZED
+              message:
+                type: string
+                example: 认证失败，请重新登录
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: string
+                example: BAD_REQUEST
+              message:
+                type: string
+              details:
+                type: array
+                items:
+                  type: object
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: string
+                example: NOT_FOUND
+              message:
+                type: string
